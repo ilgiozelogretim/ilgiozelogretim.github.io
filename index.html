@@ -131,6 +131,15 @@
       box-shadow: var(--shadow-md);
     }
 
+    .form-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
     .badge {
       display: inline-flex;
       align-items: center;
@@ -152,12 +161,35 @@
     .badge.device {
       background: #f1f5f9;
       color: #334155;
-      margin-bottom: 14px;
+      margin-bottom: 0;
     }
 
     .badge.error {
       background: var(--danger-light);
       color: var(--danger);
+    }
+
+    .btn-quick-back {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 11px;
+      border-radius: var(--radius-full);
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .btn-quick-back:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-light);
     }
 
     h1 {
@@ -460,7 +492,7 @@
         </p>
       </div>
 
-      <!-- 3. Login View -->
+      <!-- 3. Login Chooser View -->
       <div class="view-section" id="viewLogin">
         <div class="badge">📚 Haftalık Soru Çözümü</div>
         <h1>Sıraya Kaydol</h1>
@@ -498,7 +530,12 @@
 
       <!-- 4. Registration Form View -->
       <div class="view-section" id="viewForm">
-        <div class="badge device" id="formSessionBadge">📱 Bu Cihazla Bağlandı (Hızlı Giriş)</div>
+        <div class="form-top-row">
+          <div class="badge device" id="formSessionBadge">📱 Hızlı Giriş</div>
+          <button type="button" class="btn-quick-back" id="btnQuickBackToLogin">
+            ← Giriş seçimine dön
+          </button>
+        </div>
         <h1>Soru Çözümü Formu</h1>
         <p class="subtitle">
           Adını soyadını yaz ve soru çözdürmek istediğin dersleri seçip kaydet.
@@ -582,12 +619,11 @@
     // FIREBASE CONFIGURATION (Soru Çözümü)
     // ==============================================================
     const firebaseConfig = {
-      apiKey: "AIzaSyDONCi2QtjvOEejrMzqFSFUx8UzyEbGdN0",
-  authDomain: "gen-lang-client-0758825257.firebaseapp.com",
-  projectId: "gen-lang-client-0758825257",
-  storageBucket: "gen-lang-client-0758825257.firebasestorage.app",
-  messagingSenderId: "638212492006",
-  appId: "1:638212492006:web:1217e7eef76e15b93bc927"
+      apiKey: 'AIzaSyDwy0uHHb-1NqAjKsrDCwowIsYVuAxcuiM',
+      authDomain: 'gen-lang-client-0758825257.firebaseapp.com',
+      projectId: 'gen-lang-client-0758825257',
+      storageBucket: 'gen-lang-client-0758825257.firebasestorage.app',
+      messagingSenderId: '638212492006'
     };
 
     const DATABASE_ID = 'ai-studio-android-remixsor-44547cc8-6f5e-497a-9071-595b1a027315';
@@ -691,7 +727,6 @@
         if (rawLs) {
           const parsed = JSON.parse(rawLs);
           if (parsed && parsed.name) {
-            // Re-sync cookie in case it was cleared separately
             writeCookie(ckName, rawLs, 365);
             return parsed;
           }
@@ -703,7 +738,6 @@
         if (rawCk) {
           const parsed = JSON.parse(rawCk);
           if (parsed && parsed.name) {
-            // Re-sync localStorage in case it was cleared separately
             try { localStorage.setItem(lsKey, rawCk); } catch (_) {}
             return parsed;
           }
@@ -730,16 +764,19 @@
     }
 
     // ==============================================================
-    // UI HELPERS
+    // UI STATE & HELPERS
     // ==============================================================
     const selectedSubjects = new Set();
     let currentUser = null;
     let isSubmitting = false;
+    // Always starts false on each page load so returning Hızlı Giriş users see the chooser on new weeks
+    let quickLoginExplicitlyChosen = false;
 
     const elGoogleTopBar = document.getElementById('googleTopBar');
     const elGoogleTopAvatar = document.getElementById('googleTopAvatar');
     const elGoogleTopEmail = document.getElementById('googleTopEmail');
     const elErrorBanner = document.getElementById('errorBanner');
+    const elBtnQuickBack = document.getElementById('btnQuickBackToLogin');
 
     function showError(message) {
       if (!message) {
@@ -823,9 +860,10 @@
         doneTags.appendChild(tag);
       });
 
-      // Only show optional "sign in with another Google account" if NOT signed in at all
-      // (so Hızlı Giriş users see NO exit/switch path at all)
-      switchWrap.style.display = !currentUser ? 'block' : 'none';
+      // Hızlı Giriş users see NO switch/exit path on the locked screen;
+      // only show "Farklı bir Google hesabıyla giriş yap" if a Google user explicitly signed out
+      const allowOtherGoogle = !currentUser && record && record.method === 'google';
+      switchWrap.style.display = allowOtherGoogle ? 'block' : 'none';
       showView('viewDone');
     }
 
@@ -847,6 +885,23 @@
       showView('viewLogin');
     }
 
+    function showRegistrationForm(user) {
+      const formBadge = document.getElementById('formSessionBadge');
+      if (user.isAnonymous) {
+        formBadge.textContent = '📱 Bu Cihazla Bağlandı (Hızlı Giriş)';
+        elBtnQuickBack.style.display = 'inline-flex';
+      } else {
+        formBadge.textContent = '✅ Google Hesabı Doğrulandı';
+        elBtnQuickBack.style.display = 'none';
+        const nameInput = document.getElementById('studentNameInput');
+        if (nameInput && !nameInput.value && user.displayName) {
+          nameInput.value = user.displayName;
+        }
+      }
+      renderSubjectsGrid();
+      showView('viewForm');
+    }
+
     // ==============================================================
     // AUTH & FIRESTORE CHECK FLOW
     // ==============================================================
@@ -862,10 +917,9 @@
 
       const deviceLock = readDeviceLock();
 
-      // Case 1: Not signed in yet
+      // Case 1: Signed out
       if (!currentUser) {
         if (deviceLock) {
-          // Device already registered this week — immediately show locked confirmation screen
           showDoneScreen(deviceLock, false);
         } else {
           renderLoginScreen();
@@ -873,13 +927,13 @@
         return;
       }
 
-      // Case 2: Signed in via Hızlı Giriş (Anonymous) AND device already locked this week
+      // Case 2: Hızlı Giriş (Anonymous) AND already locked for THIS week
       if (currentUser.isAnonymous && deviceLock) {
         showDoneScreen(deviceLock, false);
         return;
       }
 
-      // Case 3: Check Firestore for existing doc for this UID in this active weekly session
+      // Case 3: Check Firestore for an existing submission for this UID in THIS week's session
       document.getElementById('loadingText').textContent = 'Kayıt durumunuz kontrol ediliyor...';
       showView('viewLoading');
 
@@ -904,20 +958,15 @@
         console.warn('Ön kontrol uyarısı:', err);
       }
 
-      // Ready to show registration form
-      const formBadge = document.getElementById('formSessionBadge');
-      if (currentUser.isAnonymous) {
-        formBadge.textContent = '📱 Bu Cihazla Bağlandı (Hızlı Giriş)';
-      } else {
-        formBadge.textContent = '✅ Google Hesabı Doğrulandı';
-        const nameInput = document.getElementById('studentNameInput');
-        if (nameInput && !nameInput.value && currentUser.displayName) {
-          nameInput.value = currentUser.displayName;
-        }
+      // Case 4: Not registered yet for THIS week!
+      // - Real Google users stay signed in and go straight to the form (unchanged).
+      // - Returning Hızlı Giriş users see the Login Chooser on new weeks until they explicitly tap Hızlı Giriş.
+      if (currentUser.isAnonymous && !quickLoginExplicitlyChosen) {
+        renderLoginScreen();
+        return;
       }
 
-      renderSubjectsGrid();
-      showView('viewForm');
+      showRegistrationForm(currentUser);
     }
 
     // ==============================================================
@@ -931,19 +980,36 @@
         return;
       }
 
+      quickLoginExplicitlyChosen = true;
+
+      // Reuse existing anonymous session cleanly if already present from a previous week
+      if (currentUser && currentUser.isAnonymous) {
+        evaluateUserSession(currentUser);
+        return;
+      }
+
       const btn = document.getElementById('btnQuickLogin');
       btn.disabled = true;
       try {
         await signInAnonymously(auth);
       } catch (err) {
+        quickLoginExplicitlyChosen = false;
         console.error('Hızlı giriş hatası:', err);
         showError('Hızlı giriş başlatılamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.');
         btn.disabled = false;
       }
     });
 
+    elBtnQuickBack.addEventListener('click', () => {
+      if (!currentUser || !currentUser.isAnonymous) return;
+      quickLoginExplicitlyChosen = false;
+      showError('');
+      renderLoginScreen();
+    });
+
     async function startGoogleSignIn() {
       showError('');
+      quickLoginExplicitlyChosen = false;
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       try {
@@ -975,9 +1041,9 @@
     });
 
     document.getElementById('btnTopSignOut').addEventListener('click', async () => {
-      // Only ever triggered for Google users; Hızlı Giriş users never see this button
       if (!currentUser || currentUser.isAnonymous) return;
       showError('');
+      quickLoginExplicitlyChosen = false;
       try {
         await signOut(auth);
       } catch (err) {
@@ -1045,6 +1111,7 @@
           subjects: chosenSubjects,
           method: currentUser.isAnonymous ? 'quick' : 'google'
         };
+        quickLoginExplicitlyChosen = false;
         saveDeviceLock(savedRecord);
         showDoneScreen(savedRecord, true);
       } catch (err) {
